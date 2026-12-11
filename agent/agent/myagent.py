@@ -11,7 +11,6 @@ from datarobot_genai.langgraph.agent import datarobot_agent_class_from_langgraph
 from datarobot_predict.deployment import predict
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import BaseTool, tool
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -69,7 +68,9 @@ def _fraud_probability_column(df: pd.DataFrame) -> str:
             return col
     if "fraud_flag_True_PREDICTION" in df.columns:
         return "fraud_flag_True_PREDICTION"
-    raise ValueError(f"No fraud probability column found. Available: {list(df.columns)}")
+    raise ValueError(
+        f"No fraud probability column found. Available: {list(df.columns)}"
+    )
 
 
 def _sanitize(record: dict[str, Any]) -> dict[str, Any]:
@@ -200,9 +201,15 @@ def score_all_claims() -> str:
         anomaly_dep = dr.Deployment.get(ANOMALY_DEPLOYMENT_ID)
         an = predict(anomaly_dep, records_df)
         an_df = an.dataframe
-        cols = [c for c in an_df.columns if "anomaly" in c.lower() or "prediction" in c.lower()]
+        cols = [
+            c
+            for c in an_df.columns
+            if "anomaly" in c.lower() or "prediction" in c.lower()
+        ]
         if not cols:
-            raise ValueError(f"No anomaly column found. Available: {list(an_df.columns)}")
+            raise ValueError(
+                f"No anomaly column found. Available: {list(an_df.columns)}"
+            )
         for i in range(len(records)):
             pv = an_df.iloc[i].get(cols[0], 0.0)
             if _safe_float(pv, 0.0) >= 0.5:
@@ -255,9 +262,15 @@ def analyze_claim(claim_id: str) -> str:
     try:
         anomaly_dep = dr.Deployment.get(ANOMALY_DEPLOYMENT_ID)
         an = predict(anomaly_dep, pd.DataFrame([record]))
-        cols = [c for c in an.dataframe.columns if "anomaly" in c.lower() or "prediction" in c.lower()]
+        cols = [
+            c
+            for c in an.dataframe.columns
+            if "anomaly" in c.lower() or "prediction" in c.lower()
+        ]
         if not cols:
-            raise ValueError(f"No anomaly column found. Available: {list(an.dataframe.columns)}")
+            raise ValueError(
+                f"No anomaly column found. Available: {list(an.dataframe.columns)}"
+            )
         anomaly_s = _safe_float(an.dataframe.iloc[0].get(cols[0], 0.0), 0.0)
         anomaly_source = f"anomaly model (column: {cols[0]})"
     except Exception as e:
@@ -290,7 +303,9 @@ def analyze_claim(claim_id: str) -> str:
     # --- Rules engine ---
     repair_est = _safe_float(record.get("repair_total_estimate"), 0.0)
     injury = bool(record.get("injury_flag", False))
-    routing, rule_fired = _apply_rules(fraud_s, anomaly_s, repair_est, injury, gap_count, red_flags, liability_clear)
+    routing, rule_fired = _apply_rules(
+        fraud_s, anomaly_s, repair_est, injury, gap_count, red_flags, liability_clear
+    )
 
     gaps_str = "; ".join(gaps) if gaps else "none"
     return (
@@ -315,18 +330,19 @@ def analyze_claim(claim_id: str) -> str:
         f"\n\nROUTING DECISION: {routing} (rule {rule_fired})"
         + (
             f"\n  R4a — fraud>=50% OR anomaly>=0.5: fraud={fraud_s:.1f}%, anomaly={anomaly_s:.3f}"
-            if rule_fired == "R4a" else
-            f"\n  R4b — estimate>$10k: ${repair_est:,.0f}"
-            if rule_fired == "R4b" else
-            f"\n  R4c — liability not clear: {('unclear' if not liability_clear else 'clear')}"
-            if rule_fired == "R4c" else ""
+            if rule_fired == "R4a"
+            else f"\n  R4b — estimate>$10k: ${repair_est:,.0f}"
+            if rule_fired == "R4b"
+            else f"\n  R4c — liability not clear: {('unclear' if not liability_clear else 'clear')}"
+            if rule_fired == "R4c"
+            else ""
         )
     )
 
 
 def graph_factory(
     llm: BaseChatModel, tools: list[BaseTool], verbose: bool = False
-) -> StateGraph:
+) -> StateGraph[MessagesState]:
     all_tools = [load_fnol_records, score_all_claims, analyze_claim, *tools]
 
     claims_agent = create_agent(
